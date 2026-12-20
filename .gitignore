@@ -1,0 +1,16 @@
+﻿# CubeIDE derleme ciktilari
+Debug/
+Release/
+*.o
+*.d
+*.elf
+*.bin
+*.hex
+*.map
+*.list
+*.su
+*.cyclo
+
+# IDE lokal ayarlari
+.settings/
+*.launch
