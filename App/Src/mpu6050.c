@@ -18,7 +18,7 @@ bool MPU_Start(mpu_t *mpu6050, I2C_HandleTypeDef *hi2c){
 	uint8_t check = 0;
 	HAL_StatusTypeDef status_read = HAL_I2C_Mem_Read(mpu6050->hi2c, MPU6050_ADDR, REG_WHO_AM_I, I2C_MEMADD_SIZE_8BIT, &check, 1, 100);
 
-	if (status_read != HAL_OK || check != 0x68){
+	if (status_read != HAL_OK || check == 0x00 || check == 0xFF){
 		return false;
 	}
 

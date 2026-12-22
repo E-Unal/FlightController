@@ -24,7 +24,8 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "mpu6050.h"
+#include <stdio.h>
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -45,7 +46,10 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-
+mpu_t mpu;
+bool mpu_ok = false;
+bool read_ok = false;
+char uart_buf[100];
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -91,7 +95,8 @@ int main(void)
   MX_USART1_UART_Init();
   MX_I2C1_Init();
   /* USER CODE BEGIN 2 */
-
+  HAL_Delay(100); // MPU6050 güç açılış beklemesi
+  mpu_ok = MPU_Start(&mpu, &hi2c1);
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -101,8 +106,31 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-	HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13);
-	HAL_Delay(500);
+    if (mpu_ok)
+    {
+      read_ok = MPU_ReadData(&mpu);
+      if (read_ok)
+      {
+        int len = snprintf(uart_buf, sizeof(uart_buf),
+                           "AX:%d AY:%d AZ:%d | GX:%d GY:%d GZ:%d\r\n",
+                           mpu.x_acceleration, mpu.y_acceleration, mpu.z_acceleration,
+                           mpu.x_gyroscope, mpu.y_gyroscope, mpu.z_gyroscope);
+        HAL_UART_Transmit(&huart1, (uint8_t*)uart_buf, len, 100);
+
+        HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13);
+        HAL_Delay(50);
+      }
+      else
+      {
+        HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13);
+        HAL_Delay(1000);
+      }
+    }
+    else
+    {
+      HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13);
+      HAL_Delay(500);
+    }
   }
   /* USER CODE END 3 */
 }
@@ -117,7 +145,7 @@ void SystemClock_Config(void)
   RCC_ClkInitTypeDef RCC_ClkInitStruct = {0};
 
   /** Initializes the RCC Oscillators according to the specified parameters
-  * in the RCC_OscInitTypeDef structure.
+  * in the RCC_OscInitStruct structure.
   */
   RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSE;
   RCC_OscInitStruct.HSEState = RCC_HSE_ON;
