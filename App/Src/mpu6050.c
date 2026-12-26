@@ -93,3 +93,40 @@ bool MPU_ReadData(mpu_t *mpu6050){
 
 	return true;
 }
+
+bool MPU_Calibrate_Gyro(mpu_t *mpu6050){
+	HAL_Delay(50);
+
+	uint16_t N = 500.0f;
+
+	float x_gyro_datas = 0.0f;
+	float x_gyro_average_data;
+
+	float y_gyro_datas = 0.0f;
+	float y_gyro_average_data;
+
+	float z_gyro_datas = 0.0f;
+	float z_gyro_average_data;
+
+	for(uint16_t i = 0; i < N; i++){
+		if(!MPU_ReadData(mpu6050)){
+			return false;
+		}
+
+		x_gyro_datas += mpu6050->x_gyroscope_dps;
+		y_gyro_datas += mpu6050->y_gyroscope_dps;
+		z_gyro_datas += mpu6050->z_gyroscope_dps;
+
+		HAL_Delay(2);
+	}
+
+	x_gyro_average_data = x_gyro_datas / N;
+	y_gyro_average_data = y_gyro_datas / N;
+	z_gyro_average_data = z_gyro_datas / N;
+
+	mpu6050->x_gyro_offset = x_gyro_average_data;
+	mpu6050->y_gyro_offset = y_gyro_average_data;
+	mpu6050->z_gyro_offset = z_gyro_average_data;
+
+	return true;
+}

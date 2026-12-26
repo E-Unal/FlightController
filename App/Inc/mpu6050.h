@@ -48,9 +48,14 @@ typedef struct{
 	float y_gyroscope_dps;
 	float z_gyroscope_dps;
 
+	float x_gyro_offset;
+	float y_gyro_offset;
+	float z_gyro_offset;
+
 } mpu_t;
 
 bool MPU_Start(mpu_t *mpu6050, I2C_HandleTypeDef *hi2c);
 bool MPU_ReadData(mpu_t *mpu6050);
+bool MPU_Calibrate_Gyro(mpu_t *mpu6050);
 
 #endif /* INC_MPU6050_H_ */

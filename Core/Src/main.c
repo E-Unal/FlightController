@@ -17,6 +17,7 @@
 #include "mpu6050.h"
 #include <stdbool.h>
 #include <stdio.h>
+#include <string.h>
 /* USER CODE END Includes */
 
 /* Private variables ---------------------------------------------------------*/
@@ -75,7 +76,26 @@ int main(void)
   if (mpu_ok)
   {
     Uart_SendLine("STAT:MPU_OK");
-    Led_Blink(3, 80, 80);
+    if (MPU_Calibrate_Gyro(&mpu))
+    {
+      Uart_SendLine("STAT:CALIBRATE_OK");
+
+      int n = snprintf(uart_buf, sizeof(uart_buf),
+                       "OFFSET_X:%d OFFSET_Y:%d OFFSET_Z:%d\r\n",
+                       (int)(mpu.x_gyro_offset * 100.0f),
+                       (int)(mpu.y_gyro_offset * 100.0f),
+                       (int)(mpu.z_gyro_offset * 100.0f));
+      if (n > 0)
+      {
+        uint16_t len = (n < (int)sizeof(uart_buf)) ? (uint16_t)n : (uint16_t)(sizeof(uart_buf) - 1U);
+        HAL_UART_Transmit(&huart1, (uint8_t *)uart_buf, len, 100);
+      }
+      Led_Blink(3, 80, 80);
+    }
+    else
+    {
+      Uart_SendLine("STAT:CALIBRATE_FAIL");
+    }
   }
   else
   {
@@ -103,13 +123,19 @@ int main(void)
 
         if (read_ok)
         {
+          float gx_cal = mpu.x_gyroscope_dps - mpu.x_gyro_offset;
+          float gy_cal = mpu.y_gyroscope_dps - mpu.y_gyro_offset;
+          float gz_cal = mpu.z_gyroscope_dps - mpu.z_gyro_offset;
+
           tx_div++;
           if ((tx_div % 12U) == 0U) /* ~20 Hz UART + LED */
           {
             int len = snprintf(uart_buf, sizeof(uart_buf),
-                               "AX:%d AY:%d AZ:%d | GX:%d GY:%d GZ:%d\r\n",
+                               "AX:%d AY:%d AZ:%d | GX100:%d GY100:%d GZ100:%d\r\n",
                                mpu.x_acceleration, mpu.y_acceleration, mpu.z_acceleration,
-                               mpu.x_gyroscope, mpu.y_gyroscope, mpu.z_gyroscope);
+                               (int)(gx_cal * 100.0f),
+                               (int)(gy_cal * 100.0f),
+                               (int)(gz_cal * 100.0f));
             if (len > 0)
             {
               uint16_t tx_len = (len < (int)sizeof(uart_buf)) ? (uint16_t)len : (uint16_t)(sizeof(uart_buf) - 1U);
@@ -121,7 +147,6 @@ int main(void)
         else
         {
           Uart_SendLine("STAT:READ_FAIL");
-          Led_Blink(2, 80, 120);
         }
       }
     }
