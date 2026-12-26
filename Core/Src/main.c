@@ -4,16 +4,6 @@
   * @file           : main.c
   * @brief          : Main program body
   ******************************************************************************
-  * @attention
-  *
-  * Copyright (c) 2026 STMicroelectronics.
-  * All rights reserved.
-  *
-  * This software is licensed under terms that can be found in the LICENSE file
-  * in the root directory of this software component.
-  * If no LICENSE file comes with this software, it is provided AS-IS.
-  *
-  ******************************************************************************
   */
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
@@ -25,128 +15,133 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "mpu6050.h"
+#include <stdbool.h>
 #include <stdio.h>
 /* USER CODE END Includes */
 
-/* Private typedef -----------------------------------------------------------*/
-/* USER CODE BEGIN PTD */
-
-/* USER CODE END PTD */
-
-/* Private define ------------------------------------------------------------*/
-/* USER CODE BEGIN PD */
-
-/* USER CODE END PD */
-
-/* Private macro -------------------------------------------------------------*/
-/* USER CODE BEGIN PM */
-
-/* USER CODE END PM */
-
 /* Private variables ---------------------------------------------------------*/
-
 /* USER CODE BEGIN PV */
 mpu_t mpu;
 bool mpu_ok = false;
 bool read_ok = false;
-char uart_buf[100];
+char uart_buf[128];
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
 void SystemClock_Config(void);
-/* USER CODE BEGIN PFP */
 
-/* USER CODE END PFP */
-
-/* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+static void Led_Set(bool on)
+{
+  HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, on ? GPIO_PIN_RESET : GPIO_PIN_SET);
+}
 
+static void Led_Blink(uint8_t count, uint32_t on_ms, uint32_t off_ms)
+{
+  for (uint8_t i = 0; i < count; i++)
+  {
+    Led_Set(true);
+    HAL_Delay(on_ms);
+    Led_Set(false);
+    HAL_Delay(off_ms);
+  }
+}
+
+static void Uart_SendLine(const char *msg)
+{
+  int n = snprintf(uart_buf, sizeof(uart_buf), "%s\r\n", msg);
+  if (n > 0)
+  {
+    uint16_t len = (n < (int)sizeof(uart_buf)) ? (uint16_t)n : (uint16_t)(sizeof(uart_buf) - 1U);
+    HAL_UART_Transmit(&huart1, (uint8_t *)uart_buf, len, 100);
+  }
+}
 /* USER CODE END 0 */
 
-/**
-  * @brief  The application entry point.
-  * @retval int
-  */
 int main(void)
 {
-
-  /* USER CODE BEGIN 1 */
-
-  /* USER CODE END 1 */
-
-  /* MCU Configuration--------------------------------------------------------*/
-
-  /* Reset of all peripherals, Initializes the Flash interface and the Systick. */
   HAL_Init();
-
-  /* USER CODE BEGIN Init */
-
-  /* USER CODE END Init */
-
-  /* Configure the system clock */
   SystemClock_Config();
 
-  /* USER CODE BEGIN SysInit */
-
-  /* USER CODE END SysInit */
-
-  /* Initialize all configured peripherals */
   MX_GPIO_Init();
   MX_USART1_UART_Init();
   MX_I2C1_Init();
+
   /* USER CODE BEGIN 2 */
-  HAL_Delay(100); // MPU6050 güç açılış beklemesi
+  Led_Set(false);
+  HAL_Delay(100);
+
   mpu_ok = MPU_Start(&mpu, &hi2c1);
+  if (mpu_ok)
+  {
+    Uart_SendLine("STAT:MPU_OK");
+    Led_Blink(3, 80, 80);
+  }
+  else
+  {
+    Uart_SendLine("STAT:MPU_FAIL");
+    Led_Set(true);
+    HAL_Delay(400);
+    Led_Set(false);
+  }
+
+  uint32_t last_tick = HAL_GetTick();
+  uint32_t tx_div = 0;
   /* USER CODE END 2 */
 
-  /* Infinite loop */
-  /* USER CODE BEGIN WHILE */
   while (1)
   {
-    /* USER CODE END WHILE */
+    /* USER CODE BEGIN WHILE */
+    uint32_t now = HAL_GetTick();
 
-    /* USER CODE BEGIN 3 */
     if (mpu_ok)
     {
-      read_ok = MPU_ReadData(&mpu);
-      if (read_ok)
+      if ((now - last_tick) >= 4U) /* 250 Hz (4 ms) */
       {
-        int len = snprintf(uart_buf, sizeof(uart_buf),
-                           "AX:%d AY:%d AZ:%d | GX:%d GY:%d GZ:%d\r\n",
-                           mpu.x_acceleration, mpu.y_acceleration, mpu.z_acceleration,
-                           mpu.x_gyroscope, mpu.y_gyroscope, mpu.z_gyroscope);
-        HAL_UART_Transmit(&huart1, (uint8_t*)uart_buf, len, 100);
+        last_tick = now;
+        read_ok = MPU_ReadData(&mpu);
 
-        HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13);
-        HAL_Delay(50);
-      }
-      else
-      {
-        HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13);
-        HAL_Delay(1000);
+        if (read_ok)
+        {
+          tx_div++;
+          if ((tx_div % 12U) == 0U) /* ~20 Hz UART + LED */
+          {
+            int len = snprintf(uart_buf, sizeof(uart_buf),
+                               "AX:%d AY:%d AZ:%d | GX:%d GY:%d GZ:%d\r\n",
+                               mpu.x_acceleration, mpu.y_acceleration, mpu.z_acceleration,
+                               mpu.x_gyroscope, mpu.y_gyroscope, mpu.z_gyroscope);
+            if (len > 0)
+            {
+              uint16_t tx_len = (len < (int)sizeof(uart_buf)) ? (uint16_t)len : (uint16_t)(sizeof(uart_buf) - 1U);
+              HAL_UART_Transmit(&huart1, (uint8_t *)uart_buf, tx_len, 100);
+            }
+            HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13);
+          }
+        }
+        else
+        {
+          Uart_SendLine("STAT:READ_FAIL");
+          Led_Blink(2, 80, 120);
+        }
       }
     }
     else
     {
-      HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13);
-      HAL_Delay(500);
+      if ((now - last_tick) >= 500U)
+      {
+        last_tick = now;
+        HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13);
+      }
     }
+    /* USER CODE END WHILE */
   }
-  /* USER CODE END 3 */
 }
 
-/**
-  * @brief System Clock Configuration
-  * @retval None
-  */
 void SystemClock_Config(void)
 {
   RCC_OscInitTypeDef RCC_OscInitStruct = {0};
   RCC_ClkInitTypeDef RCC_ClkInitStruct = {0};
 
-  /** Initializes the RCC Oscillators according to the specified parameters
-  * in the RCC_OscInitStruct structure.
-  */
   RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSE;
   RCC_OscInitStruct.HSEState = RCC_HSE_ON;
   RCC_OscInitStruct.HSEPredivValue = RCC_HSE_PREDIV_DIV1;
@@ -159,10 +154,8 @@ void SystemClock_Config(void)
     Error_Handler();
   }
 
-  /** Initializes the CPU, AHB and APB buses clocks
-  */
-  RCC_ClkInitStruct.ClockType = RCC_CLOCKTYPE_HCLK|RCC_CLOCKTYPE_SYSCLK
-                              |RCC_CLOCKTYPE_PCLK1|RCC_CLOCKTYPE_PCLK2;
+  RCC_ClkInitStruct.ClockType = RCC_CLOCKTYPE_HCLK | RCC_CLOCKTYPE_SYSCLK
+                              | RCC_CLOCKTYPE_PCLK1 | RCC_CLOCKTYPE_PCLK2;
   RCC_ClkInitStruct.SYSCLKSource = RCC_SYSCLKSOURCE_PLLCLK;
   RCC_ClkInitStruct.AHBCLKDivider = RCC_SYSCLK_DIV1;
   RCC_ClkInitStruct.APB1CLKDivider = RCC_HCLK_DIV2;
@@ -178,33 +171,18 @@ void SystemClock_Config(void)
 
 /* USER CODE END 4 */
 
-/**
-  * @brief  This function is executed in case of error occurrence.
-  * @retval None
-  */
 void Error_Handler(void)
 {
-  /* USER CODE BEGIN Error_Handler_Debug */
-  /* User can add his own implementation to report the HAL error return state */
   __disable_irq();
   while (1)
   {
   }
-  /* USER CODE END Error_Handler_Debug */
 }
+
 #ifdef USE_FULL_ASSERT
-/**
-  * @brief  Reports the name of the source file and the source line number
-  *         where the assert_param error has occurred.
-  * @param  file: pointer to the source file name
-  * @param  line: assert_param error line source number
-  * @retval None
-  */
 void assert_failed(uint8_t *file, uint32_t line)
 {
-  /* USER CODE BEGIN 6 */
-  /* User can add his own implementation to report the file name and line number,
-     ex: printf("Wrong parameters value: file %s on line %d\r\n", file, line) */
-  /* USER CODE END 6 */
+  (void)file;
+  (void)line;
 }
-#endif /* USE_FULL_ASSERT */
+#endif

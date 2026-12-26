@@ -12,6 +12,20 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+#define REG_SMPRT_DIV (0x19)
+#define REG_CONFIG (0x1A)
+#define REG_GYRO_CONFIG (0x1B)
+#define REG_ACCEL_CONFIG (0x1C)
+#define REG_ACCEL_CONFIG2 (0x1D)
+
+#define MPU6050_ADDR (0x68 << 1)
+#define REG_WHO_AM_I (0x75)
+#define REG_PWR_MGMT_1 (0x6B)
+#define REG_START_DATA (0x3B)
+
+#define ACCEL_SCALE_8G (0.00024414f)
+#define GYRO_SCALE_1000DPS (0.0305f)
+
 typedef struct{
 	// Hangi I2C hattını kullanacağımızı seçiyoruz.
 	I2C_HandleTypeDef *hi2c;
